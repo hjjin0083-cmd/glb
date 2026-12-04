@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>동창회 100% 랜덤 사다리 타기</title>
   <style>
     :root {
@@ -24,16 +24,25 @@
       user-select: none;
     }
 
-    body {
+    html, body {
       margin: 0;
       padding: 0;
+      width: 100%;
+      height: 100%;
       background-color: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    body {
+      position: fixed;
+      inset: 0;
       display: flex;
       flex-direction: column;
+      height: 100%;
       height: 100dvh;
-      overflow: hidden;
     }
 
     /* 상단 헤더 */
@@ -41,10 +50,11 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 12px 16px;
+      padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
       background-color: var(--card);
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       flex-shrink: 0;
+      z-index: 10;
     }
 
     header h1 {
@@ -95,7 +105,8 @@
 
     /* 메인 캔버스 영역 (다인원 가로 스크롤 완벽 지원) */
     #game-wrapper {
-      flex: 1;
+      flex: 1 1 auto;
+      min-height: 0;
       position: relative;
       overflow-x: auto;
       overflow-y: hidden;
@@ -107,11 +118,12 @@
     #board-container {
       position: relative;
       height: 100%;
+      min-height: 0;
       min-width: 100%;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 12px 10px;
+      padding: 10px 10px;
     }
 
     .row-nodes {
@@ -120,6 +132,7 @@
       align-items: center;
       z-index: 2;
       gap: 6px;
+      flex-shrink: 0;
     }
 
     .player-btn {
@@ -150,7 +163,8 @@
     }
 
     #canvas-box {
-      flex: 1;
+      flex: 1 1 auto;
+      min-height: 120px;
       position: relative;
       width: 100%;
       margin: 6px 0;
@@ -167,7 +181,7 @@
       flex: 1;
       min-width: 56px;
       max-width: 90px;
-      height: 44px;
+      height: 42px;
       perspective: 600px;
     }
 
@@ -223,14 +237,15 @@
       color: #fff;
     }
 
-    /* 하단 컨트롤 바 */
+    /* 하단 컨트롤 바 (모바일 브라우저 하단 툴바/홈바 가림 방지) */
     footer {
-      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
       background-color: var(--card);
-      border-top: 1px solid rgba(255,255,255,0.08);
+      border-top: 1px solid rgba(255,255,255,0.12);
       display: flex;
       gap: 8px;
       flex-shrink: 0;
+      z-index: 10;
     }
 
     .btn-primary {
@@ -271,7 +286,7 @@
       max-width: 500px;
       max-height: 85dvh;
       border-radius: 20px 20px 0 0;
-      padding: 20px;
+      padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -354,6 +369,7 @@
       border-radius: 20px;
       margin: auto 16px;
       max-height: 75dvh;
+      padding-bottom: 20px;
     }
 
     .summary-list {
@@ -524,6 +540,13 @@
     const topPlayersEl = document.getElementById('top-players');
     const bottomResultsEl = document.getElementById('bottom-results');
 
+    // 모바일 실제 뷰포트 높이 동기화 (주소창·하단 툴바 대응)
+    function syncViewportHeight() {
+      const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      document.body.style.height = `${vh}px`;
+      resizeCanvas();
+    }
+
     // 사다리 및 결과 완전 무작위 생성
     function generateRandomGame() {
       isAnimating = false;
@@ -542,12 +565,10 @@
         const yRatio = lvl / levels;
         let col = 0;
         while (col < cols - 1) {
-          // 약 48% 확률로 가로줄 배치, 인접 열 중복 방지
           if (secureRandomInt(100) < 48) {
-            // 미세한 높이 랜덤 편차 부여로 자연스러운 사다리 연출
             const jitter = (secureRandomInt(20) - 10) / (levels * 45);
             rungs.push({ col, y: Math.min(0.94, Math.max(0.06, yRatio + jitter)) });
-            col += 2; // 바로 옆 칸 연속 가로줄 방지
+            col += 2;
           } else {
             col += 1;
           }
@@ -570,7 +591,6 @@
 
     function renderDOM() {
       const cols = players.length;
-      // 7명 이상일 경우 모바일 화면 잘림 방지를 위해 가로 스크롤 너비 확보
       if (cols >= 7) {
         boardContainer.style.width = `${cols * 68}px`;
       } else {
@@ -606,6 +626,7 @@
 
     function resizeCanvas() {
       const box = document.getElementById('canvas-box');
+      if (!box) return;
       const dpr = window.devicePixelRatio || 1;
       canvas.width = box.clientWidth * dpr;
       canvas.height = box.clientHeight * dpr;
@@ -712,7 +733,6 @@
     function startTrace(playerIdx) {
       if (isAnimating) return;
 
-      // 이미 완료된 참가자면 해당 결과만 강조
       const existing = tracedPaths.find(p => p.playerIdx === playerIdx);
       if (existing) {
         playTone(520, 0.15);
@@ -723,15 +743,12 @@
       const color = LINE_COLORS[playerIdx % LINE_COLORS.length];
       const { endCol, points } = computePath(playerIdx);
 
-      // 상단 버튼 스타일 표시
       const btns = document.querySelectorAll('.player-btn');
       btns.forEach(b => b.classList.remove('active'));
       btns[playerIdx].classList.add('active');
 
-      // 스크롤 따라가기 (다인원일 때)
       btns[playerIdx].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
 
-      // 전체 길이 계산
       let totalLen = 0;
       const segLens = [];
       for (let i = 0; i < points.length - 1; i++) {
@@ -740,7 +757,7 @@
         totalLen += d;
       }
 
-      const duration = 1100; // ms
+      const duration = 1100;
       const startTime = performance.now();
       let lastBeepStep = 0;
 
@@ -749,7 +766,6 @@
         const progress = Math.min(1, elapsed / duration);
         const targetDist = totalLen * progress;
 
-        // 진행 효과음
         const beepStep = Math.floor(progress * 8);
         if (beepStep > lastBeepStep) {
           lastBeepStep = beepStep;
@@ -786,7 +802,6 @@
           btns[playerIdx].classList.add('done');
           btns[playerIdx].style.borderColor = color;
 
-          // 카드 뒤집기
           const card = document.getElementById(`res-card-${endCol}`);
           if (card) {
             card.classList.add('flipped');
@@ -936,10 +951,14 @@
       document.getElementById('summary-modal').classList.remove('open');
     };
 
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('resize', syncViewportHeight);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewportHeight);
+    }
 
     // 초기 실행
     generateRandomGame();
+    syncViewportHeight();
   </script>
 </body>
 </html>
