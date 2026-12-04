@@ -50,7 +50,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+      padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
       background-color: var(--card);
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       flex-shrink: 0;
@@ -59,7 +59,7 @@
 
     header h1 {
       margin: 0;
-      font-size: 1.05rem;
+      font-size: 1.02rem;
       font-weight: 700;
       display: flex;
       align-items: center;
@@ -67,7 +67,7 @@
     }
 
     .badge {
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       background: rgba(16, 185, 129, 0.2);
       color: #34d399;
       padding: 2px 6px;
@@ -77,7 +77,7 @@
 
     .header-actions {
       display: flex;
-      gap: 8px;
+      gap: 6px;
     }
 
     button {
@@ -86,21 +86,27 @@
       font-family: inherit;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.1s ease, background-color 0.2s;
+      transition: transform 0.1s ease, background-color 0.2s, box-shadow 0.2s;
     }
 
     button:active {
-      transform: scale(0.96);
+      transform: scale(0.95);
     }
 
     .btn-icon {
       background-color: var(--card-light);
       color: var(--text);
-      padding: 7px 11px;
-      font-size: 0.85rem;
+      padding: 7px 10px;
+      font-size: 0.82rem;
       display: flex;
       align-items: center;
       gap: 4px;
+    }
+
+    .btn-icon.bgm-on {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
     }
 
     /* 메인 캔버스 영역 (다인원 가로 스크롤 완벽 지원) */
@@ -154,12 +160,13 @@
 
     .player-btn.active {
       border-color: var(--accent);
-      background-color: rgba(56, 189, 248, 0.2);
+      background-color: rgba(56, 189, 248, 0.25);
       color: #fff;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.5);
     }
 
     .player-btn.done {
-      opacity: 0.75;
+      opacity: 0.78;
     }
 
     #canvas-box {
@@ -174,6 +181,19 @@
       display: block;
       width: 100%;
       height: 100%;
+    }
+
+    /* 화면 진동 효과 (당첨 시 임팩트) */
+    @keyframes impactShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-4px, 3px); }
+      40% { transform: translate(4px, -3px); }
+      60% { transform: translate(-3px, -2px); }
+      80% { transform: translate(3px, 2px); }
+    }
+
+    .shake-effect {
+      animation: impactShake 0.35s ease-in-out;
     }
 
     /* 하단 결과 카드 (3D 플립 효과) */
@@ -229,7 +249,7 @@
     .card-back.hit {
       background: linear-gradient(135deg, #f43f5e, #e11d48);
       color: #fff;
-      box-shadow: 0 0 12px rgba(244, 63, 94, 0.6);
+      box-shadow: 0 0 14px rgba(244, 63, 94, 0.75);
     }
 
     .card-back.safe {
@@ -237,7 +257,7 @@
       color: #fff;
     }
 
-    /* 하단 컨트롤 바 (모바일 브라우저 하단 툴바/홈바 가림 방지) */
+    /* 하단 컨트롤 바 */
     footer {
       padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
       background-color: var(--card);
@@ -414,8 +434,9 @@
   <header>
     <h1>🎲 사다리 타기 <span class="badge">100% 랜덤</span></h1>
     <div class="header-actions">
-      <button class="btn-icon" id="btn-sound" title="효과음 켜기/끄기">🔊 소리</button>
-      <button class="btn-icon" id="btn-settings">⚙️ 인원·설정</button>
+      <button class="btn-icon" id="btn-bgm" title="박진감 BGM 켜기/끄기">🎵 BGM</button>
+      <button class="btn-icon" id="btn-sound" title="효과음 켜기/끄기">🔊 효과음</button>
+      <button class="btn-icon" id="btn-settings">⚙️ 설정</button>
     </div>
   </header>
 
@@ -496,35 +517,256 @@
       return copy;
     }
 
-    // 웹 오디오 효과음 생성기
-    let soundEnabled = true;
+    // =========================================================
+    // Web Audio API 기반 박진감 BGM & 다이나믹 효과음 엔진
+    // =========================================================
+    let sfxEnabled = true;
+    let bgmEnabled = true;
+    let bgmStarted = false;
+    let bgmTimer = null;
+    let bgmStep = 0;
+    let isSuspenseMode = false; // 사다리 이동 중 긴장감 최고조 모드
+
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     let audioCtx = null;
 
-    function playTone(freq, duration, type = 'sine') {
-      if (!soundEnabled) return;
-      try {
-        if (!audioCtx) audioCtx = new AudioCtx();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    function ensureAudioCtx() {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    // 1. 타격감 있는 킥 드럼 (심장 박동 / 비트감)
+    function playKick(time, gainVal = 0.22) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(140, time);
+      osc.frequency.exponentialRampToValueAtTime(38, time + 0.14);
+
+      gain.gain.setValueAtTime(gainVal, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(time);
+      osc.stop(time + 0.17);
+    }
+
+    // 2. 날카로운 하이햇 (스피드감 & 리듬감)
+    function playHiHat(time, open = false, gainVal = 0.04) {
+      if (!audioCtx) return;
+      const bufferSize = audioCtx.sampleRate * (open ? 0.12 : 0.04);
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(7500, time);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(gainVal, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + (open ? 0.11 : 0.035));
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(time);
+    }
+
+    // 3. 긴장감 넘치는 신스 베이스 & 아르페지오 BGM 루프
+    const BASS_NOTES = [110.00, 110.00, 130.81, 146.83, 110.00, 110.00, 164.81, 146.83]; // A2 - C3 - D3 - E3
+    const ARP_NOTES  = [440.00, 523.25, 659.25, 587.33, 440.00, 523.25, 783.99, 659.25];
+
+    function startBgmLoop() {
+      if (bgmTimer) clearInterval(bgmTimer);
+      bgmTimer = setInterval(() => {
+        if (!bgmEnabled || !audioCtx || audioCtx.state !== 'running') return;
+
+        const now = audioCtx.currentTime;
+        const step = bgmStep % 8;
+
+        // 짝수 스텝마다 심장 박동 킥
+        if (step % 2 === 0 || isSuspenseMode) {
+          playKick(now, isSuspenseMode ? 0.25 : 0.16);
+        }
+
+        // 매 스텝 하이햇으로 박진감 유지
+        playHiHat(now, step === 7, isSuspenseMode ? 0.055 : 0.03);
+
+        // 펄스 베이스 라인
+        const bassOsc = audioCtx.createOscillator();
+        const bassFilter = audioCtx.createBiquadFilter();
+        const bassGain = audioCtx.createGain();
+
+        bassOsc.type = 'sawtooth';
+        const mult = isSuspenseMode ? 1.122 : 1.0; // 서스펜스 모드 시 반음(온음) 상승으로 긴장감 증폭
+        bassOsc.frequency.setValueAtTime(BASS_NOTES[step] * mult, now);
+
+        bassFilter.type = 'lowpass';
+        bassFilter.frequency.setValueAtTime(isSuspenseMode ? 650 : 380, now);
+
+        bassGain.gain.setValueAtTime(0.055, now);
+        bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+        bassOsc.connect(bassFilter);
+        bassFilter.connect(bassGain);
+        bassGain.connect(audioCtx.destination);
+        bassOsc.start(now);
+        bassOsc.stop(now + 0.17);
+
+        // 사다리 내려갈 때(서스펜스 모드) 긴박한 아르페지오 신스 추가
+        if (isSuspenseMode) {
+          const arpOsc = audioCtx.createOscillator();
+          const arpGain = audioCtx.createGain();
+          arpOsc.type = 'triangle';
+          arpOsc.frequency.setValueAtTime(ARP_NOTES[step] * 1.122, now);
+          arpGain.gain.setValueAtTime(0.045, now);
+          arpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          arpOsc.connect(arpGain);
+          arpGain.connect(audioCtx.destination);
+          arpOsc.start(now);
+          arpOsc.stop(now + 0.12);
+        }
+
+        bgmStep++;
+      }, 175); // 약 171 BPM 고속 비트
+    }
+
+    function initAudioOnInteraction() {
+      ensureAudioCtx();
+      if (!bgmStarted) {
+        bgmStarted = true;
+        updateBgmBtnUI();
+        startBgmLoop();
+      }
+    }
+
+    // 4. 사다리 이동 중 실시간 긴장감 스텝음 (가로줄 꺾일 때 & 내려갈 때)
+    function playStepTick(progress, isTurn = false) {
+      if (!sfxEnabled) return;
+      ensureAudioCtx();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      if (isTurn) {
+        // 가로줄 꺾일 때 경쾌하고 쫀득한 튕김 사운드
+        osc.type = 'square';
+        const baseFreq = 420 + progress * 480;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.35, now + 0.06);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + duration);
-      } catch (e) {}
+        osc.start(now);
+        osc.stop(now + 0.075);
+      } else {
+        // 내려갈수록 피치가 올라가는 서스펜스 틱
+        osc.type = 'triangle';
+        const pitch = 280 + Math.pow(progress, 1.4) * 620;
+        osc.frequency.setValueAtTime(pitch, now);
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.05);
+      }
+    }
+
+    // 5. 당첨(벌칙) 폭발 임팩트 효과음! (브라스 스탭 + 저음 붐 + 경보)
+    function playHitBoomSound() {
+      if (!sfxEnabled) return;
+      ensureAudioCtx();
+      const now = audioCtx.currentTime;
+
+      // 저음 붐(Boom)
+      playKick(now, 0.45);
+      setTimeout(() => playKick(audioCtx.currentTime, 0.35), 110);
+
+      // 불협화음 브라스 충격파 (두둥-!)
+      const freqs = [220.00, 261.63, 311.13, 415.30]; // Am(b5) 긴장 코드
+      freqs.forEach((f, idx) => {
+        const osc = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.92, now + 0.65);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1800, now);
+        filter.frequency.exponentialRampToValueAtTime(320, now + 0.65);
+
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.7);
+      });
+    }
+
+    // 6. 통과(생존) 상쾌한 팡파레 효과음!
+    function playSafeFanfareSound() {
+      if (!sfxEnabled) return;
+      ensureAudioCtx();
+      const now = audioCtx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 - E5 - G5 - C6
+      notes.forEach((freq, i) => {
+        const t = now + i * 0.065;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.11, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      });
+    }
+
+    // 7. 셔플 / 버튼 클릭 사운드
+    function playShuffleSound() {
+      if (!sfxEnabled) return;
+      ensureAudioCtx();
+      const now = audioCtx.currentTime;
+      for (let i = 0; i < 5; i++) {
+        const t = now + i * 0.04;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(320 + i * 110, t);
+        gain.gain.setValueAtTime(0.07, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.065);
+      }
     }
 
     // 초기 상태 데이터 (7명 기본 자동 지정)
     let players = ['창수', '동문', '도현', '형진', '재식', '문성', '영근'];
     let rawResults = ['술값 쏘기 🍺', '통과 ✅', '통과 ✅', '커피 쏘기 ☕', '통과 ✅', '통과 ✅', '통과 ✅'];
     let shuffledResults = [];
-    let rungs = []; // [colIndex, yRatio]
-    let tracedPaths = []; // 완료된 경로들
+    let rungs = [];
+    let tracedPaths = [];
     let activeAnim = null;
     let isAnimating = false;
 
@@ -540,23 +782,20 @@
     const topPlayersEl = document.getElementById('top-players');
     const bottomResultsEl = document.getElementById('bottom-results');
 
-    // 모바일 실제 뷰포트 높이 동기화 (주소창·하단 툴바 대응)
     function syncViewportHeight() {
       const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
       document.body.style.height = `${vh}px`;
       resizeCanvas();
     }
 
-    // 사다리 및 결과 완전 무작위 생성
     function generateRandomGame() {
       isAnimating = false;
+      isSuspenseMode = false;
       activeAnim = null;
       tracedPaths = [];
 
-      // 1. 하단 결과 항목을 매번 암호화 난수로 무작위 셔플 (위치 고정 원천 차단)
       shuffledResults = secureShuffle(rawResults);
 
-      // 2. 사다리 가로줄 무작위 생성
       const cols = players.length;
       const levels = Math.max(10, cols * 2);
       rungs = [];
@@ -575,7 +814,6 @@
         }
       }
 
-      // 3. 각 세로줄에 최소 1개 이상의 가로줄 보장
       for (let c = 0; c < cols - 1; c++) {
         const hasRung = rungs.some(r => r.col === c);
         if (!hasRung) {
@@ -605,7 +843,10 @@
         btn.className = 'player-btn';
         btn.textContent = name;
         btn.dataset.idx = idx;
-        btn.onclick = () => startTrace(idx);
+        btn.onclick = () => {
+          initAudioOnInteraction();
+          startTrace(idx);
+        };
         topPlayersEl.appendChild(btn);
       });
 
@@ -648,7 +889,6 @@
 
       const cols = players.length;
 
-      // 기본 세로줄
       ctx.lineWidth = 4;
       ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
@@ -660,7 +900,6 @@
         ctx.stroke();
       }
 
-      // 기본 가로줄
       rungs.forEach(r => {
         const x1 = getColX(r.col);
         const x2 = getColX(r.col + 1);
@@ -671,12 +910,10 @@
         ctx.stroke();
       });
 
-      // 이미 완료된 경로 그리기
       tracedPaths.forEach(p => {
         drawPathPoints(p.points, p.color, 5);
       });
 
-      // 현재 애니메이션 중인 경로
       if (activeAnim) {
         drawPathPoints(activeAnim.currentPoints, activeAnim.color, 6, true);
       }
@@ -690,7 +927,7 @@
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.shadowColor = color;
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = 10;
 
       ctx.beginPath();
       ctx.moveTo(points[0].x, points[0].y);
@@ -703,13 +940,12 @@
         const last = points[points.length - 1];
         ctx.fillStyle = '#fff';
         ctx.beginPath();
-        ctx.arc(last.x, last.y, 6, 0, Math.PI * 2);
+        ctx.arc(last.x, last.y, 7, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
 
-    // 경로 좌표 계산
     function computePath(startCol) {
       const height = document.getElementById('canvas-box').clientHeight;
       let curCol = startCol;
@@ -735,11 +971,13 @@
 
       const existing = tracedPaths.find(p => p.playerIdx === playerIdx);
       if (existing) {
-        playTone(520, 0.15);
+        playStepTick(0.8, true);
         return;
       }
 
       isAnimating = true;
+      isSuspenseMode = true; // BGM 긴장감 최고조 전환!
+
       const color = LINE_COLORS[playerIdx % LINE_COLORS.length];
       const { endCol, points } = computePath(playerIdx);
 
@@ -757,27 +995,32 @@
         totalLen += d;
       }
 
-      const duration = 1100;
+      const duration = 1350; // 긴장감을 즐길 수 있는 박진감 템포
       const startTime = performance.now();
       let lastBeepStep = 0;
+      let lastPassedVertex = 0;
 
       function step(now) {
         const elapsed = now - startTime;
         const progress = Math.min(1, elapsed / duration);
         const targetDist = totalLen * progress;
 
-        const beepStep = Math.floor(progress * 8);
+        // 진행에 따라 점점 빨라지고 높아지는 심박 사운드
+        const beepStep = Math.floor(Math.pow(progress, 1.2) * 14);
         if (beepStep > lastBeepStep) {
           lastBeepStep = beepStep;
-          playTone(300 + beepStep * 45, 0.05, 'triangle');
+          playStepTick(progress, false);
         }
 
         const currentPoints = [points[0]];
         let acc = 0;
+        let passedVertexCount = 0;
+
         for (let i = 0; i < segLens.length; i++) {
           if (acc + segLens[i] <= targetDist) {
             currentPoints.push(points[i + 1]);
             acc += segLens[i];
+            passedVertexCount = i + 1;
           } else {
             const remain = targetDist - acc;
             const ratio = remain / segLens[i];
@@ -789,6 +1032,12 @@
           }
         }
 
+        // 가로줄 코너를 돌 때마다 경쾌한 꺾임 효과음!
+        if (passedVertexCount > lastPassedVertex) {
+          lastPassedVertex = passedVertexCount;
+          playStepTick(progress, true);
+        }
+
         activeAnim = { currentPoints, color };
         drawLadder();
 
@@ -796,6 +1045,7 @@
           requestAnimationFrame(step);
         } else {
           isAnimating = false;
+          isSuspenseMode = false; // BGM 기본 리듬으로 복귀
           activeAnim = null;
           tracedPaths.push({ playerIdx, endCol, points, color });
           btns[playerIdx].classList.remove('active');
@@ -810,11 +1060,15 @@
 
           const isHit = /당첨|벌칙|쏘기|계산|결제|꽝|걸림/.test(shuffledResults[endCol]);
           if (isHit) {
-            playTone(220, 0.25, 'sawtooth');
-            setTimeout(() => playTone(180, 0.35, 'sawtooth'), 150);
+            playHitBoomSound();
+            // 당첨 시 화면 진동 & 모바일 진동 피드백
+            document.body.classList.remove('shake-effect');
+            void document.body.offsetWidth;
+            document.body.classList.add('shake-effect');
+            if (navigator.vibrate) navigator.vibrate([120, 60, 180]);
           } else {
-            playTone(523.25, 0.12);
-            setTimeout(() => playTone(659.25, 0.2), 110);
+            playSafeFanfareSound();
+            if (navigator.vibrate) navigator.vibrate(50);
           }
           drawLadder();
         }
@@ -825,6 +1079,7 @@
 
     // 전체 결과 한 번에 보기
     document.getElementById('btn-reveal-all').onclick = () => {
+      initAudioOnInteraction();
       if (isAnimating) return;
       const btns = document.querySelectorAll('.player-btn');
       const summaryList = document.getElementById('summary-list');
@@ -855,22 +1110,46 @@
       });
 
       drawLadder();
-      playTone(587.33, 0.15);
-      setTimeout(() => playTone(783.99, 0.25), 120);
+      playHitBoomSound();
       document.getElementById('summary-modal').classList.add('open');
     };
 
     // 새로 섞기
     document.getElementById('btn-reshuffle').onclick = () => {
-      playTone(440, 0.1);
+      initAudioOnInteraction();
+      playShuffleSound();
       generateRandomGame();
     };
 
-    // 소리 토글
-    document.getElementById('btn-sound').onclick = (e) => {
-      soundEnabled = !soundEnabled;
-      e.target.textContent = soundEnabled ? '🔊 소리' : '🔇 음소거';
+    // BGM 토글 버튼
+    const btnBgm = document.getElementById('btn-bgm');
+    function updateBgmBtnUI() {
+      if (bgmEnabled) {
+        btnBgm.textContent = '🎵 BGM ON';
+        btnBgm.classList.add('bgm-on');
+      } else {
+        btnBgm.textContent = '🔇 BGM';
+        btnBgm.classList.remove('bgm-on');
+      }
+    }
+
+    btnBgm.onclick = () => {
+      bgmEnabled = !bgmEnabled;
+      initAudioOnInteraction();
+      updateBgmBtnUI();
     };
+
+    // 효과음 토글 버튼
+    document.getElementById('btn-sound').onclick = (e) => {
+      sfxEnabled = !sfxEnabled;
+      initAudioOnInteraction();
+      e.target.textContent = sfxEnabled ? '🔊 효과음' : '🔇 무음';
+    };
+
+    // 첫 화면 터치 시 오디오 자동 활성화
+    document.body.addEventListener('pointerdown', () => {
+      initAudioOnInteraction();
+    }, { once: true });
 
     // 설정 모달 관리
     const settingsModal = document.getElementById('settings-modal');
@@ -912,6 +1191,7 @@
     }
 
     document.getElementById('btn-settings').onclick = () => {
+      initAudioOnInteraction();
       renderSettingsInputs();
       settingsModal.classList.add('open');
     };
@@ -941,6 +1221,7 @@
     document.getElementById('btn-apply-settings').onclick = () => {
       syncInputsToState();
       settingsModal.classList.remove('open');
+      playShuffleSound();
       generateRandomGame();
     };
 
