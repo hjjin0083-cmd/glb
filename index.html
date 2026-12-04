@@ -450,7 +450,7 @@
         <label>참여 인원 수 (2명 ~ 16명)</label>
         <div class="count-controls">
           <button id="btn-dec">-</button>
-          <span id="player-count-display">6명</span>
+          <span id="player-count-display">7명</span>
           <button id="btn-inc">+</button>
         </div>
       </div>
@@ -519,9 +519,9 @@
       } catch (e) {}
     }
 
-    // 초기 상태 데이터
-    let players = ['친구1', '친구2', '친구3', '친구4', '친구5', '친구6'];
-    let rawResults = ['술값 쏘기 🍺', '통과 ✅', '통과 ✅', '커피 쏘기 ☕', '통과 ✅', '통과 ✅'];
+    // 초기 상태 데이터 (7명 기본 자동 지정)
+    let players = ['창수', '동문', '도현', '형진', '재식', '문성', '영근'];
+    let rawResults = ['술값 쏘기 🍺', '통과 ✅', '통과 ✅', '커피 쏘기 ☕', '통과 ✅', '통과 ✅', '통과 ✅'];
     let shuffledResults = [];
     let rungs = []; // [colIndex, yRatio]
     let tracedPaths = []; // 완료된 경로들
