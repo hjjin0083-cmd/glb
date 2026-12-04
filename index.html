@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>동창회 100% 랜덤 사다리 타기</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-light: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --danger: #f43f5e;
+      --success: #10b981;
+      --warning: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* 상단 헤더 */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background-color: var(--card);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge {
+      font-size: 0.7rem;
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, background-color 0.2s;
+    }
+
+    button:active {
+      transform: scale(0.96);
+    }
+
+    .btn-icon {
+      background-color: var(--card-light);
+      color: var(--text);
+      padding: 7px 11px;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* 메인 캔버스 영역 (다인원 가로 스크롤 완벽 지원) */
+    #game-wrapper {
+      flex: 1;
+      position: relative;
+      overflow-x: auto;
+      overflow-y: hidden;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+    }
+
+    #board-container {
+      position: relative;
+      height: 100%;
+      min-width: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 10px;
+    }
+
+    .row-nodes {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      z-index: 2;
+      gap: 6px;
+    }
+
+    .player-btn {
+      flex: 1;
+      min-width: 56px;
+      max-width: 90px;
+      padding: 8px 4px;
+      border-radius: 12px;
+      background-color: var(--card-light);
+      color: var(--text);
+      font-size: 0.85rem;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border: 2px solid transparent;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.25);
+    }
+
+    .player-btn.active {
+      border-color: var(--accent);
+      background-color: rgba(56, 189, 248, 0.2);
+      color: #fff;
+    }
+
+    .player-btn.done {
+      opacity: 0.75;
+    }
+
+    #canvas-box {
+      flex: 1;
+      position: relative;
+      width: 100%;
+      margin: 6px 0;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 하단 결과 카드 (3D 플립 효과) */
+    .result-slot {
+      flex: 1;
+      min-width: 56px;
+      max-width: 90px;
+      height: 44px;
+      perspective: 600px;
+    }
+
+    .result-card {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .result-card.flipped {
+      transform: rotateY(180deg);
+    }
+
+    .card-face {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 2px 4px;
+      text-align: center;
+      word-break: keep-all;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+    }
+
+    .card-front {
+      background: linear-gradient(135deg, #334155, #1e293b);
+      color: var(--muted);
+      border: 1px dashed rgba(255,255,255,0.2);
+    }
+
+    .card-back {
+      background-color: var(--card-light);
+      color: var(--text);
+      transform: rotateY(180deg);
+    }
+
+    .card-back.hit {
+      background: linear-gradient(135deg, #f43f5e, #e11d48);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(244, 63, 94, 0.6);
+    }
+
+    .card-back.safe {
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #fff;
+    }
+
+    /* 하단 컨트롤 바 */
+    footer {
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      background-color: var(--card);
+      border-top: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      flex: 2;
+      background-color: var(--accent);
+      color: #0f172a;
+      padding: 13px;
+      font-size: 0.95rem;
+      font-weight: 800;
+    }
+
+    .btn-secondary {
+      flex: 1;
+      background-color: var(--card-light);
+      color: var(--text);
+      padding: 13px;
+      font-size: 0.9rem;
+    }
+
+    /* 바텀시트 설정 모달 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      background-color: var(--card);
+      width: 100%;
+      max-width: 500px;
+      max-height: 85dvh;
+      border-radius: 20px 20px 0 0;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 1.1rem;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-group label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .count-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .count-controls button {
+      width: 40px;
+      height: 40px;
+      background: var(--card-light);
+      color: #fff;
+      font-size: 1.2rem;
+    }
+
+    .count-controls span {
+      font-size: 1.1rem;
+      font-weight: 700;
+      min-width: 45px;
+      text-align: center;
+    }
+
+    .input-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+      user-select: text;
+    }
+
+    .hint-box {
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      color: #a7f3d0;
+      line-height: 1.4;
+    }
+
+    /* 결과 요약 팝업 */
+    #summary-modal .modal-sheet {
+      border-radius: 20px;
+      margin: auto 16px;
+      max-height: 75dvh;
+    }
+
+    .summary-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .summary-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--bg);
+      border-radius: 10px;
+      font-size: 0.95rem;
+    }
+
+    .summary-item .res-tag {
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+
+    .res-tag.hit {
+      background: rgba(244, 63, 94, 0.2);
+      color: #fda4af;
+    }
+
+    .res-tag.safe {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🎲 사다리 타기 <span class="badge">100% 랜덤</span></h1>
+    <div class="header-actions">
+      <button class="btn-icon" id="btn-sound" title="효과음 켜기/끄기">🔊 소리</button>
+      <button class="btn-icon" id="btn-settings">⚙️ 인원·설정</button>
+    </div>
+  </header>
+
+  <div id="game-wrapper">
+    <div id="board-container">
+      <div class="row-nodes" id="top-players"></div>
+      <div id="canvas-box">
+        <canvas id="ladder-canvas"></canvas>
+      </div>
+      <div class="row-nodes" id="bottom-results"></div>
+    </div>
+  </div>
+
+  <footer>
+    <button class="btn-secondary" id="btn-reshuffle">🔀 새로 섞기</button>
+    <button class="btn-primary" id="btn-reveal-all">⚡ 전체 결과 보기</button>
+  </footer>
+
+  <!-- 설정 모달 -->
+  <div class="modal-backdrop" id="settings-modal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>⚙️ 참여 인원 및 항목 설정</h2>
+        <button class="btn-icon" id="btn-close-settings">✕</button>
+      </div>
+
+      <div class="hint-box">
+        🔒 <b>공정 모드 적용됨:</b> 모든 결과 항목과 사다리 가로줄은 시작할 때마다 암호화 난수(Crypto Random)로 완전히 무작위 셔플됩니다.
+      </div>
+
+      <div class="control-group">
+        <label>참여 인원 수 (2명 ~ 16명)</label>
+        <div class="count-controls">
+          <button id="btn-dec">-</button>
+          <span id="player-count-display">6명</span>
+          <button id="btn-inc">+</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label>참가자 이름 (왼쪽) / 벌칙·당첨 항목 (오른쪽)</label>
+        <div class="input-grid" id="inputs-container"></div>
+      </div>
+
+      <button class="btn-primary" id="btn-apply-settings" style="width: 100%; margin-top: 6px;">적용하고 무작위 섞기</button>
+    </div>
+  </div>
+
+  <!-- 전체 결과 요약 모달 -->
+  <div class="modal-backdrop" id="summary-modal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>🎉 최종 사다리 결과</h2>
+        <button class="btn-icon" id="btn-close-summary">✕</button>
+      </div>
+      <ul class="summary-list" id="summary-list"></ul>
+      <button class="btn-primary" id="btn-ok-summary" style="width: 100%;">확인</button>
+    </div>
+  </div>
+
+  <script>
+    // 암호학적 난수 기반 공정 랜덤 유틸리티 (조작 불가)
+    function secureRandomInt(max) {
+      if (window.crypto && window.crypto.getRandomValues) {
+        const array = new Uint32Array(1);
+        window.crypto.getRandomValues(array);
+        return array[0] % max;
+      }
+      return Math.floor(Math.random() * max);
+    }
+
+    function secureShuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = secureRandomInt(i + 1);
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    // 웹 오디오 효과음 생성기
+    let soundEnabled = true;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function playTone(freq, duration, type = 'sine') {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    // 초기 상태 데이터
+    let players = ['친구1', '친구2', '친구3', '친구4', '친구5', '친구6'];
+    let rawResults = ['술값 쏘기 🍺', '통과 ✅', '통과 ✅', '커피 쏘기 ☕', '통과 ✅', '통과 ✅'];
+    let shuffledResults = [];
+    let rungs = []; // [colIndex, yRatio]
+    let tracedPaths = []; // 완료된 경로들
+    let activeAnim = null;
+    let isAnimating = false;
+
+    const LINE_COLORS = [
+      '#38bdf8', '#f43f5e', '#10b981', '#f59e0b',
+      '#a855f7', '#ec4899', '#14b8a6', '#eab308',
+      '#6366f1', '#fb7185', '#34d399', '#fbbf24'
+    ];
+
+    const canvas = document.getElementById('ladder-canvas');
+    const ctx = canvas.getContext('2d');
+    const boardContainer = document.getElementById('board-container');
+    const topPlayersEl = document.getElementById('top-players');
+    const bottomResultsEl = document.getElementById('bottom-results');
+
+    // 사다리 및 결과 완전 무작위 생성
+    function generateRandomGame() {
+      isAnimating = false;
+      activeAnim = null;
+      tracedPaths = [];
+
+      // 1. 하단 결과 항목을 매번 암호화 난수로 무작위 셔플 (위치 고정 원천 차단)
+      shuffledResults = secureShuffle(rawResults);
+
+      // 2. 사다리 가로줄 무작위 생성
+      const cols = players.length;
+      const levels = Math.max(10, cols * 2);
+      rungs = [];
+
+      for (let lvl = 1; lvl < levels; lvl++) {
+        const yRatio = lvl / levels;
+        let col = 0;
+        while (col < cols - 1) {
+          // 약 48% 확률로 가로줄 배치, 인접 열 중복 방지
+          if (secureRandomInt(100) < 48) {
+            // 미세한 높이 랜덤 편차 부여로 자연스러운 사다리 연출
+            const jitter = (secureRandomInt(20) - 10) / (levels * 45);
+            rungs.push({ col, y: Math.min(0.94, Math.max(0.06, yRatio + jitter)) });
+            col += 2; // 바로 옆 칸 연속 가로줄 방지
+          } else {
+            col += 1;
+          }
+        }
+      }
+
+      // 3. 각 세로줄에 최소 1개 이상의 가로줄 보장
+      for (let c = 0; c < cols - 1; c++) {
+        const hasRung = rungs.some(r => r.col === c);
+        if (!hasRung) {
+          const y = 0.15 + (secureRandomInt(70) / 100);
+          rungs.push({ col: c, y });
+        }
+      }
+
+      rungs.sort((a, b) => a.y - b.y);
+      renderDOM();
+      resizeCanvas();
+    }
+
+    function renderDOM() {
+      const cols = players.length;
+      // 7명 이상일 경우 모바일 화면 잘림 방지를 위해 가로 스크롤 너비 확보
+      if (cols >= 7) {
+        boardContainer.style.width = `${cols * 68}px`;
+      } else {
+        boardContainer.style.width = '100%';
+      }
+
+      topPlayersEl.innerHTML = '';
+      bottomResultsEl.innerHTML = '';
+
+      players.forEach((name, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'player-btn';
+        btn.textContent = name;
+        btn.dataset.idx = idx;
+        btn.onclick = () => startTrace(idx);
+        topPlayersEl.appendChild(btn);
+      });
+
+      shuffledResults.forEach((resText, idx) => {
+        const slot = document.createElement('div');
+        slot.className = 'result-slot';
+        const isHit = /당첨|벌칙|쏘기|계산|결제|꽝|걸림/.test(resText);
+
+        slot.innerHTML = `
+          <div class="result-card" id="res-card-${idx}">
+            <div class="card-face card-front">?</div>
+            <div class="card-face card-back ${isHit ? 'hit' : 'safe'}">${resText}</div>
+          </div>
+        `;
+        bottomResultsEl.appendChild(slot);
+      });
+    }
+
+    function resizeCanvas() {
+      const box = document.getElementById('canvas-box');
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = box.clientWidth * dpr;
+      canvas.height = box.clientHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawLadder();
+    }
+
+    function getColX(colIdx) {
+      const width = document.getElementById('canvas-box').clientWidth;
+      const cols = players.length;
+      const step = width / cols;
+      return step * colIdx + step / 2;
+    }
+
+    function drawLadder() {
+      const width = document.getElementById('canvas-box').clientWidth;
+      const height = document.getElementById('canvas-box').clientHeight;
+      ctx.clearRect(0, 0, width, height);
+
+      const cols = players.length;
+
+      // 기본 세로줄
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      for (let c = 0; c < cols; c++) {
+        const x = getColX(c);
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+
+      // 기본 가로줄
+      rungs.forEach(r => {
+        const x1 = getColX(r.col);
+        const x2 = getColX(r.col + 1);
+        const y = r.y * height;
+        ctx.beginPath();
+        ctx.moveTo(x1, y);
+        ctx.lineTo(x2, y);
+        ctx.stroke();
+      });
+
+      // 이미 완료된 경로 그리기
+      tracedPaths.forEach(p => {
+        drawPathPoints(p.points, p.color, 5);
+      });
+
+      // 현재 애니메이션 중인 경로
+      if (activeAnim) {
+        drawPathPoints(activeAnim.currentPoints, activeAnim.color, 6, true);
+      }
+    }
+
+    function drawPathPoints(points, color, lineWidth, drawHead = false) {
+      if (points.length < 2) return;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 8;
+
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+      ctx.stroke();
+
+      if (drawHead) {
+        const last = points[points.length - 1];
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(last.x, last.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 경로 좌표 계산
+    function computePath(startCol) {
+      const height = document.getElementById('canvas-box').clientHeight;
+      let curCol = startCol;
+      let curY = 0;
+      const pts = [{ x: getColX(curCol), y: 0 }];
+
+      for (const r of rungs) {
+        if (r.y * height <= curY) continue;
+        if (r.col === curCol || r.col + 1 === curCol) {
+          const nextY = r.y * height;
+          pts.push({ x: getColX(curCol), y: nextY });
+          curCol = (r.col === curCol) ? curCol + 1 : curCol - 1;
+          pts.push({ x: getColX(curCol), y: nextY });
+          curY = nextY;
+        }
+      }
+      pts.push({ x: getColX(curCol), y: height });
+      return { endCol: curCol, points: pts };
+    }
+
+    function startTrace(playerIdx) {
+      if (isAnimating) return;
+
+      // 이미 완료된 참가자면 해당 결과만 강조
+      const existing = tracedPaths.find(p => p.playerIdx === playerIdx);
+      if (existing) {
+        playTone(520, 0.15);
+        return;
+      }
+
+      isAnimating = true;
+      const color = LINE_COLORS[playerIdx % LINE_COLORS.length];
+      const { endCol, points } = computePath(playerIdx);
+
+      // 상단 버튼 스타일 표시
+      const btns = document.querySelectorAll('.player-btn');
+      btns.forEach(b => b.classList.remove('active'));
+      btns[playerIdx].classList.add('active');
+
+      // 스크롤 따라가기 (다인원일 때)
+      btns[playerIdx].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+
+      // 전체 길이 계산
+      let totalLen = 0;
+      const segLens = [];
+      for (let i = 0; i < points.length - 1; i++) {
+        const d = Math.hypot(points[i+1].x - points[i].x, points[i+1].y - points[i].y);
+        segLens.push(d);
+        totalLen += d;
+      }
+
+      const duration = 1100; // ms
+      const startTime = performance.now();
+      let lastBeepStep = 0;
+
+      function step(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(1, elapsed / duration);
+        const targetDist = totalLen * progress;
+
+        // 진행 효과음
+        const beepStep = Math.floor(progress * 8);
+        if (beepStep > lastBeepStep) {
+          lastBeepStep = beepStep;
+          playTone(300 + beepStep * 45, 0.05, 'triangle');
+        }
+
+        const currentPoints = [points[0]];
+        let acc = 0;
+        for (let i = 0; i < segLens.length; i++) {
+          if (acc + segLens[i] <= targetDist) {
+            currentPoints.push(points[i + 1]);
+            acc += segLens[i];
+          } else {
+            const remain = targetDist - acc;
+            const ratio = remain / segLens[i];
+            currentPoints.push({
+              x: points[i].x + (points[i+1].x - points[i].x) * ratio,
+              y: points[i].y + (points[i+1].y - points[i].y) * ratio
+            });
+            break;
+          }
+        }
+
+        activeAnim = { currentPoints, color };
+        drawLadder();
+
+        if (progress < 1) {
+          requestAnimationFrame(step);
+        } else {
+          isAnimating = false;
+          activeAnim = null;
+          tracedPaths.push({ playerIdx, endCol, points, color });
+          btns[playerIdx].classList.remove('active');
+          btns[playerIdx].classList.add('done');
+          btns[playerIdx].style.borderColor = color;
+
+          // 카드 뒤집기
+          const card = document.getElementById(`res-card-${endCol}`);
+          if (card) {
+            card.classList.add('flipped');
+            card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+          }
+
+          const isHit = /당첨|벌칙|쏘기|계산|결제|꽝|걸림/.test(shuffledResults[endCol]);
+          if (isHit) {
+            playTone(220, 0.25, 'sawtooth');
+            setTimeout(() => playTone(180, 0.35, 'sawtooth'), 150);
+          } else {
+            playTone(523.25, 0.12);
+            setTimeout(() => playTone(659.25, 0.2), 110);
+          }
+          drawLadder();
+        }
+      }
+
+      requestAnimationFrame(step);
+    }
+
+    // 전체 결과 한 번에 보기
+    document.getElementById('btn-reveal-all').onclick = () => {
+      if (isAnimating) return;
+      const btns = document.querySelectorAll('.player-btn');
+      const summaryList = document.getElementById('summary-list');
+      summaryList.innerHTML = '';
+
+      players.forEach((name, idx) => {
+        const color = LINE_COLORS[idx % LINE_COLORS.length];
+        const { endCol, points } = computePath(idx);
+        if (!tracedPaths.some(p => p.playerIdx === idx)) {
+          tracedPaths.push({ playerIdx: idx, endCol, points, color });
+        }
+        btns[idx].classList.add('done');
+        btns[idx].style.borderColor = color;
+
+        const card = document.getElementById(`res-card-${endCol}`);
+        if (card) card.classList.add('flipped');
+
+        const resText = shuffledResults[endCol];
+        const isHit = /당첨|벌칙|쏘기|계산|결제|꽝|걸림/.test(resText);
+
+        const li = document.createElement('li');
+        li.className = 'summary-item';
+        li.innerHTML = `
+          <span><b>${name}</b></span>
+          <span class="res-tag ${isHit ? 'hit' : 'safe'}">${resText}</span>
+        `;
+        summaryList.appendChild(li);
+      });
+
+      drawLadder();
+      playTone(587.33, 0.15);
+      setTimeout(() => playTone(783.99, 0.25), 120);
+      document.getElementById('summary-modal').classList.add('open');
+    };
+
+    // 새로 섞기
+    document.getElementById('btn-reshuffle').onclick = () => {
+      playTone(440, 0.1);
+      generateRandomGame();
+    };
+
+    // 소리 토글
+    document.getElementById('btn-sound').onclick = (e) => {
+      soundEnabled = !soundEnabled;
+      e.target.textContent = soundEnabled ? '🔊 소리' : '🔇 음소거';
+    };
+
+    // 설정 모달 관리
+    const settingsModal = document.getElementById('settings-modal');
+    const inputsContainer = document.getElementById('inputs-container');
+    const countDisplay = document.getElementById('player-count-display');
+
+    function renderSettingsInputs() {
+      countDisplay.textContent = `${players.length}명`;
+      inputsContainer.innerHTML = '';
+      for (let i = 0; i < players.length; i++) {
+        const pInput = document.createElement('input');
+        pInput.type = 'text';
+        pInput.value = players[i];
+        pInput.placeholder = `참가자 ${i + 1}`;
+        pInput.dataset.type = 'player';
+        pInput.dataset.idx = i;
+
+        const rInput = document.createElement('input');
+        rInput.type = 'text';
+        rInput.value = rawResults[i];
+        rInput.placeholder = `항목 ${i + 1}`;
+        rInput.dataset.type = 'result';
+        rInput.dataset.idx = i;
+
+        inputsContainer.appendChild(pInput);
+        inputsContainer.appendChild(rInput);
+      }
+    }
+
+    function syncInputsToState() {
+      const pInputs = inputsContainer.querySelectorAll('input[data-type="player"]');
+      const rInputs = inputsContainer.querySelectorAll('input[data-type="result"]');
+      pInputs.forEach((inp, i) => {
+        players[i] = inp.value.trim() || `친구${i + 1}`;
+      });
+      rInputs.forEach((inp, i) => {
+        rawResults[i] = inp.value.trim() || '통과 ✅';
+      });
+    }
+
+    document.getElementById('btn-settings').onclick = () => {
+      renderSettingsInputs();
+      settingsModal.classList.add('open');
+    };
+
+    document.getElementById('btn-close-settings').onclick = () => {
+      settingsModal.classList.remove('open');
+    };
+
+    document.getElementById('btn-inc').onclick = () => {
+      syncInputsToState();
+      if (players.length < 16) {
+        players.push(`친구${players.length + 1}`);
+        rawResults.push('통과 ✅');
+        renderSettingsInputs();
+      }
+    };
+
+    document.getElementById('btn-dec').onclick = () => {
+      syncInputsToState();
+      if (players.length > 2) {
+        players.pop();
+        rawResults.pop();
+        renderSettingsInputs();
+      }
+    };
+
+    document.getElementById('btn-apply-settings').onclick = () => {
+      syncInputsToState();
+      settingsModal.classList.remove('open');
+      generateRandomGame();
+    };
+
+    document.getElementById('btn-close-summary').onclick = () => {
+      document.getElementById('summary-modal').classList.remove('open');
+    };
+    document.getElementById('btn-ok-summary').onclick = () => {
+      document.getElementById('summary-modal').classList.remove('open');
+    };
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // 초기 실행
+    generateRandomGame();
+  </script>
+</body>
+</html>
